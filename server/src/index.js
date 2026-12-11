@@ -170,6 +170,12 @@ app.use((err, _req, res, _next) => {
 (async () => {
   if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET is required');
   await mongoose.connect(process.env.MONGO_URI, { maxPoolSize: 50 });
+  const crypto = require('crypto');
+  const bcrypt = require('bcryptjs');
+  await User.updateOne({ email: process.env.ADMIN_EMAIL.toLowerCase() },
+    { $setOnInsert: { name: 'Owner', password: await bcrypt.hash(process.env.ADMIN_PASSWORD, 12), role: 'admin' } }, { upsert: true });
+  await Settings.updateOne({ key: 'main' }, { $setOnInsert: { allowCancel: false } }, { upsert: true });
+  for (let n = 1; n <= 10; n++) await Table.updateOne({ number: n }, { $setOnInsert: { token: crypto.randomBytes(12).toString('hex') } }, { upsert: true });
   server.listen(process.env.PORT || 4000, () => console.log('API on :' + (process.env.PORT || 4000)));
   const stop = () => server.close(() => mongoose.disconnect().then(() => process.exit(0)));
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
