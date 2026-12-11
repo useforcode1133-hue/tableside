@@ -1,0 +1,13 @@
+services:
+  mongo: { image: mongo:7, volumes: [mongo:/data/db] }
+  redis: { image: redis:7-alpine }
+  api:
+    build: ./server
+    ports: ["4000:4000"]
+    environment:
+      MONGO_URI: mongodb://mongo:27017/tableside
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+      CLIENT_URL: ${CLIENT_URL:-http://localhost:5173}
+    depends_on: [mongo, redis]
+volumes: { mongo: {} }
