@@ -1,7 +1,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
-import Customer from './Customer.jsx';
+import Customer from './CustomerClassic.jsx';
 import Admin from './Admin.jsx';
 import './styles.css';
 

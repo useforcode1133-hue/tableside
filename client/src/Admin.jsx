@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, connect, money } from './api';
+import AdminLoader from './AdminLoader.jsx';
 
 const beep = () => { try { const c = new AudioContext(), o = c.createOscillator(); o.connect(c.destination); o.frequency.value = 880; o.start(); o.stop(c.currentTime + 0.3); } catch {} };
 const ago = (d) => { const m = Math.floor((Date.now() - new Date(d)) / 60000); return m < 1 ? 'just now' : m + ' min ago'; };
@@ -23,6 +24,10 @@ function Login({ onLogin }) {
       <button className="primary">Sign in</button>
     </form>
   );
+}
+
+function LoadFailure({ error, onRetry }) {
+  return <div className="admin-load-error" role="alert"><span>{error}</span><button className="ghost" type="button" onClick={onRetry}>Retry</button></div>;
 }
 
 function Shell({ auth, out }) {
@@ -60,10 +65,16 @@ function Orders({ call, jwt }) {
   const [orders, setOrders] = useState([]);
   const [live, setLive] = useState(false);
   const [err, setErr] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const load = useCallback(() => {
+    setLoading(true); setLoadError('');
+    return call('/admin/orders').then(setOrders).catch((e) => setLoadError(e.message)).finally(() => setLoading(false));
+  }, [call]);
   useEffect(() => {
-    call('/admin/orders').then(setOrders);
+    load();
     const sock = connect(jwt);
-    sock.on('connect', () => { setLive(true); call('/admin/orders').then(setOrders); }); // resync after any reconnect
+    sock.on('connect', () => { setLive(true); load(); }); // resync after any reconnect
     sock.on('disconnect', () => setLive(false));
     sock.on('order:new', (o) => { beep(); setOrders((p) => (p.some((x) => x._id === o._id) ? p : [...p, o])); });
     sock.on('order:updated', (o) => setOrders((p) => {
@@ -72,19 +83,22 @@ function Orders({ call, jwt }) {
       return open ? [...rest, o].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)) : rest;
     }));
     return () => sock.disconnect();
-  }, [call, jwt]);
+  }, [call, jwt, load]);
   const move = (o, status) => call('/admin/orders/' + o._id, { method: 'PATCH', body: { status } }).catch((e) => setErr(e.message));
   return (
     <>
       <div className="bar"><h2>Live orders</h2><span className={'dot ' + (live ? 'ok' : '')}>{live ? 'Live' : 'Reconnecting…'}</span></div>
       {err && <p className="err" onClick={() => setErr('')}>{err}</p>}
-      <div className="cols">
+      {loading && orders.length === 0 && <AdminLoader label="Loading live orders" />}
+      {!loading && loadError && orders.length === 0 && <LoadFailure error={loadError} onRetry={load} />}
+      {!loading && !loadError && orders.length === 0 && <div className="admin-empty">No active orders right now.</div>}
+      {(orders.length > 0 || (!loading && !loadError)) && <div className="cols">
         {COLS.map(([title, sts]) => {
           const list = orders.filter((o) => sts.includes(o.status));
           return (
             <div className="col" key={title}>
               <h3>{title} <i>{list.length}</i></h3>
-              {list.length === 0 && <p className="muted">Nothing here right now.</p>}
+              {!loading && !loadError && list.length === 0 && orders.length > 0 && <p className="muted">Nothing here right now.</p>}
               {list.map((o) => (
                 <div className="ocard" key={o._id}>
                   <div className="otop"><span className="tnum">Table {o.table}</span><span className="muted">{o.code} · {ago(o.createdAt)}</span></div>
@@ -96,15 +110,23 @@ function Orders({ call, jwt }) {
             </div>
           );
         })}
-      </div>
+      </div>}
     </>
   );
 }
 
 function Dashboard({ call }) {
   const [d, setD] = useState(null);
-  useEffect(() => { const load = () => call('/admin/stats').then(setD); load(); const t = setInterval(load, 15000); return () => clearInterval(t); }, [call]);
-  if (!d) return <p className="muted">Loading…</p>;
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const load = useCallback((showLoader = false) => {
+    if (showLoader) { setLoading(true); setError(''); }
+    return call('/admin/stats').then(setD).catch((e) => setError(e.message)).finally(() => setLoading(false));
+  }, [call]);
+  useEffect(() => { load(true); const t = setInterval(() => load(), 15000); return () => clearInterval(t); }, [load]);
+  if (!d && loading) return <AdminLoader label="Loading dashboard" />;
+  if (!d && error) return <LoadFailure error={error} onRetry={() => load(true)} />;
+  if (!d) return null;
   const max = Math.max(1, ...d.top.map((t) => t.qty));
   return (
     <>
@@ -129,8 +151,13 @@ function MenuAdmin({ call }) {
   const [f, setF] = useState(blank);
   const [edit, setEdit] = useState(null);
   const [err, setErr] = useState('');
-  const load = () => call('/admin/menu').then(setItems);
-  useEffect(() => { load(); }, []); // eslint-disable-line
+  const [loadError, setLoadError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const load = useCallback(() => {
+    setLoading(true); setLoadError('');
+    return call('/admin/menu').then(setItems).catch((e) => setLoadError(e.message)).finally(() => setLoading(false));
+  }, [call]);
+  useEffect(() => { load(); }, [load]);
   const save = async (e) => {
     e.preventDefault(); setErr('');
     const body = { ...f, price: Number(f.price) };
@@ -151,7 +178,10 @@ function MenuAdmin({ call }) {
         {err && <p className="err">{err}</p>}
       </form>
       <div className="mlist">
-        {items.map((m) => (
+        {loading && <AdminLoader label="Loading menu items" />}
+        {!loading && loadError && <LoadFailure error={loadError} onRetry={load} />}
+        {!loading && !loadError && items.length === 0 && <div className="admin-empty">No menu items yet.</div>}
+        {!loading && !loadError && items.map((m) => (
           <div className={'mrow' + (m.available ? '' : ' off')} key={m._id}>
             {m.image ? <img src={m.image} alt="" loading="lazy" /> : <div className="noimg" />}
             <div><b>{m.name}</b><span className="muted">{m.category} · {money(m.price)}{m.available ? '' : ' · hidden'}</span></div>
@@ -168,8 +198,13 @@ function Tables({ call }) {
   const [t, setT] = useState([]);
   const [n, setN] = useState('');
   const [err, setErr] = useState('');
-  const load = () => call('/admin/tables').then(setT);
-  useEffect(() => { load(); }, []); // eslint-disable-line
+  const [loadError, setLoadError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const load = useCallback(() => {
+    setLoading(true); setLoadError('');
+    return call('/admin/tables').then(setT).catch((e) => setLoadError(e.message)).finally(() => setLoading(false));
+  }, [call]);
+  useEffect(() => { load(); }, [load]);
   const add = async (e) => { e.preventDefault(); setErr(''); try { await call('/admin/tables', { method: 'POST', body: { number: Number(n) } }); setN(''); load(); } catch (x) { setErr(x.message); } };
   return (
     <>
@@ -177,7 +212,10 @@ function Tables({ call }) {
       <form className="inline" onSubmit={add}><input type="number" min="1" placeholder="Table number" value={n} onChange={(e) => setN(e.target.value)} required /><button className="primary">Add table</button></form>
       {err && <p className="err">{err}</p>}
       <div className="qrs">
-        {t.map((x) => (
+        {loading && <AdminLoader label="Loading tables" />}
+        {!loading && loadError && <LoadFailure error={loadError} onRetry={load} />}
+        {!loading && !loadError && t.length === 0 && <div className="admin-empty">No tables yet.</div>}
+        {!loading && !loadError && t.map((x) => (
           <div className="qr" key={x._id}>
             <h3>Table {x.number}</h3>
             <img src={x.qr} alt={'QR code for table ' + x.number} />
@@ -199,7 +237,15 @@ function SettingsTab({ call }) {
   const [name, setName] = useState('');
   const [staff, setStaff] = useState({ name: '', email: '', password: '' });
   const [msg, setMsg] = useState('');
-  useEffect(() => { call('/settings').then((v) => { setS(v); setName(v.restaurantName); }); }, [call]);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const load = useCallback(() => {
+    setLoading(true); setError('');
+    return call('/settings').then((v) => { setS(v); setName(v.restaurantName); }).catch((e) => setError(e.message)).finally(() => setLoading(false));
+  }, [call]);
+  useEffect(() => { load(); }, [load]);
+  if (!s && loading) return <AdminLoader label="Loading settings" />;
+  if (!s && error) return <LoadFailure error={error} onRetry={load} />;
   if (!s) return null;
   const patch = (b) => call('/admin/settings', { method: 'PATCH', body: b }).then(setS);
   const addStaff = async (e) => { e.preventDefault(); try { await call('/admin/staff', { method: 'POST', body: staff }); setStaff({ name: '', email: '', password: '' }); setMsg('Staff account created.'); } catch (x) { setMsg(x.message); } };

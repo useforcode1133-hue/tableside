@@ -1,4 +1,8 @@
 require('dotenv').config();
+// Optional DNS override for Node environments where c-ares cannot use the
+// system resolver for MongoDB Atlas SRV records.
+const mongoDnsServers = (process.env.MONGODB_DNS_SERVERS || '').split(',').map(value => value.trim()).filter(Boolean);
+if (mongoDnsServers.length) require('node:dns').setServers(mongoDnsServers);
 const http = require('http');
 const crypto = require('crypto');
 const express = require('express');

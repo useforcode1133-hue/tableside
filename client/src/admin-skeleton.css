@@ -1,0 +1,63 @@
+.ts-admin-loading {
+  width: 100%;
+  min-height: 250px;
+  padding: 18px 0;
+  color: var(--mut, #62736e);
+}
+
+.ts-admin-loading-label {
+  display: block;
+  margin-bottom: 14px;
+  font-size: .85rem;
+  font-weight: 600;
+}
+
+.ts-admin-skeleton { display: grid; gap: 14px; }
+.ts-admin-skeleton-toolbar,
+.ts-admin-skeleton-metrics,
+.ts-admin-skeleton-board { display: grid; gap: 12px; }
+.ts-admin-skeleton-toolbar { grid-template-columns: minmax(130px, 1fr) 120px 76px; align-items: center; }
+.ts-admin-skeleton-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.ts-admin-skeleton-board { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+
+.ts-admin-skeleton-toolbar i,
+.ts-admin-skeleton-metrics i,
+.ts-admin-skeleton-board section {
+  display: block;
+  border: 1px solid var(--line, #dce4e1);
+  border-radius: 12px;
+  background: var(--card, #fff);
+  box-shadow: 0 2px 8px rgb(26 42 38 / 4%);
+}
+
+.ts-admin-skeleton-toolbar i { height: 42px; }
+.ts-admin-skeleton-metrics i { min-height: 82px; }
+.ts-admin-skeleton-board section { min-height: 174px; padding: 12px; }
+
+.ts-admin-skeleton-board section b,
+.ts-admin-skeleton-board section i {
+  display: block;
+  height: 12px;
+  margin-bottom: 12px;
+  border-radius: 6px;
+  background: linear-gradient(100deg, #e8ecea 20%, #f7f8f7 42%, #e8ecea 64%);
+  background-size: 220% 100%;
+  animation: ts-admin-skeleton-shimmer 1.5s ease-in-out infinite;
+}
+
+.ts-admin-skeleton-board section b { width: 55%; height: 18px; margin-bottom: 18px; }
+.ts-admin-skeleton-board section i:nth-of-type(2) { width: 84%; }
+.ts-admin-skeleton-board section i:nth-of-type(3) { width: 68%; }
+
+@keyframes ts-admin-skeleton-shimmer { to { background-position: -220% 0; } }
+
+@media (max-width: 720px) {
+  .ts-admin-skeleton-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ts-admin-skeleton-board { grid-template-columns: 1fr; }
+  .ts-admin-skeleton-board section { min-height: 100px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ts-admin-skeleton-board section b,
+  .ts-admin-skeleton-board section i { animation: none; }
+}
